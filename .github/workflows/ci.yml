@@ -4,25 +4,67 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
-  test:
+  pipeline:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: make install
+      - run: make lint
+      - run: make test
+
+  # Airflow pins its own packages, so the DAG is checked in a separate environment.
+  dag:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
-          cache: pip
-          cache-dependency-path: requirements-dev.txt
+          python-version: "3.12"
+      - run: >-
+          pip install "apache-airflow==3.4.1" --constraint
+          "https://raw.githubusercontent.com/apache/airflow/constraints-3.4.1/constraints-3.12.txt"
+      - name: Load the DAG
+        run: |
+          python - <<'PY'
+          import runpy
+          dag = runpy.run_path("dags/retail_sales_etl_dag.py")["dag"]
+          assert [t.task_id for t in dag.topological_sort()] == ["extract", "transform", "load"]
+          PY
 
-      - name: Install dependencies
-        run: python -m pip install -r requirements-dev.txt
-
-      - name: Lint
-        run: make lint
-
-      - name: Test
-        run: make test
+  dashboard:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
