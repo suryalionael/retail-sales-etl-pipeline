@@ -4,7 +4,7 @@ A batch pipeline that loads a year of real shop transactions into PostgreSQL, an
 dashboard built from the result. Every source row ends up in one of two places: the warehouse, or a
 table of rejected rows with the reason stored beside it.
 
-**[Open the dashboard](LIVE_URL_PLACEHOLDER)**
+**[Open the dashboard](https://retail-etl-lionael.vercel.app)**
 
 ![The dashboard: net sales, a month chart and filters for market, category and month](docs/images/dashboard.png)
 
