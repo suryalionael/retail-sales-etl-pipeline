@@ -174,6 +174,9 @@ ranked bar (3px) and heatmap cells (2px). Hairlines are 1px. Totals get an ink r
   outside the selection fade to 32%.
 - **Month column:** a button with a sales bar and a torn-off returned piece. Click, drag or use the
   keyboard to filter.
+- **Active filters:** a sticky canary strip on phones that names the current filters and links back to
+  them. Hidden when nothing is filtered.
+- **Checks:** a closed summary with the pass count. It opens by itself if a check did not pass.
 - **Pink copy:** the sheet that lists rejected rows by reason.
 - **Tooltip:** ink background, white text, one keyed row per series.
 

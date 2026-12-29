@@ -108,41 +108,46 @@ export function Pipeline({ meta }: { meta: Meta }) {
             A failed check stops the run and rolls back the load, so the warehouse keeps its last good
             state. {countWord(warnings)} of these checks only warn.
           </p>
-          <div class="scroll" tabIndex={0} role="region" aria-label="Checks">
-            <table class="checks">
-              <thead>
-                <tr>
-                  <th scope="col">Check</th>
-                  <th scope="col" class="wide-only">Stage</th>
-                  <th scope="col" class="num">Found</th>
-                  <th scope="col" class="num wide-only">Allowed</th>
-                  <th scope="col">Result</th>
-                </tr>
-              </thead>
-              <tbody>
-                {run.checks.map((check) => (
-                  <tr key={check.name}>
-                    <th scope="row">
-                      {check.description}
-                      {!check.blocking && <small> Warns only.</small>}
-                      <small class="narrow-only">Allowed: {limit(check)}</small>
-                    </th>
-                    <td class="wide-only">{STAGES[check.stage]}</td>
-                    <td class="num">{observed(check)}</td>
-                    <td class="num wide-only">{limit(check)}</td>
-                    <td>
-                      <span class={check.passed ? "result ok" : "result bad"}>
-                        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                          <path d={check.passed ? "M2 7.5 5.5 11 12 3.5" : "M3 3l8 8M11 3l-8 8"} />
-                        </svg>
-                        {check.passed ? "Passed" : check.blocking ? "Failed" : "Warning"}
-                      </span>
-                    </td>
+          <details open={passed < run.checks.length}>
+            <summary>
+              {passed} of {run.checks.length} passed. See each check
+            </summary>
+            <div class="scroll" tabIndex={0} role="region" aria-label="Checks">
+              <table class="checks">
+                <thead>
+                  <tr>
+                    <th scope="col">Check</th>
+                    <th scope="col" class="wide-only">Stage</th>
+                    <th scope="col" class="num">Found</th>
+                    <th scope="col" class="num wide-only">Allowed</th>
+                    <th scope="col">Result</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {run.checks.map((check) => (
+                    <tr key={check.name}>
+                      <th scope="row">
+                        {check.description}
+                        {!check.blocking && <small> Warns only.</small>}
+                        <small class="narrow-only">Allowed: {limit(check)}</small>
+                      </th>
+                      <td class="wide-only">{STAGES[check.stage]}</td>
+                      <td class="num">{observed(check)}</td>
+                      <td class="num wide-only">{limit(check)}</td>
+                      <td>
+                        <span class={check.passed ? "result ok" : "result bad"}>
+                          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                            <path d={check.passed ? "M2 7.5 5.5 11 12 3.5" : "M3 3l8 8M11 3l-8 8"} />
+                          </svg>
+                          {check.passed ? "Passed" : check.blocking ? "Failed" : "Warning"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
         </section>
 
         <dl class="run-facts">

@@ -39,7 +39,7 @@ export function Headline({ meta, slice, filters }: Props) {
   );
 }
 
-function subject(meta: Meta, filters: Filters): string {
+export function subject(meta: Meta, filters: Filters): string {
   const category = filters.category === ALL ? "All products" : filters.category;
   const market =
     filters.market === ALL

@@ -25,7 +25,9 @@ export function MoneyBars({ dimension, meta, slice, filters, onChange }: Props) 
     .sort((a, b) => net(b.value) - net(a.value));
 
   const all = rows.reduce((sum, row) => sum + net(row.value), 0);
-  const hideUk = isMarket && ukOff;
+  // Hiding the market that is selected would leave nothing to show as selected.
+  const ukChosen = isMarket && filters.market === UK;
+  const hideUk = isMarket && ukOff && !ukChosen;
   const listed = hideUk ? rows.filter((row) => row.key !== UK) : rows;
   const widest = Math.max(1, ...listed.map((row) => Math.max(row.value.gross, -row.value.returns)));
   const visible = showAll ? listed : listed.slice(0, SHOWN);
@@ -54,7 +56,7 @@ export function MoneyBars({ dimension, meta, slice, filters, onChange }: Props) 
         <h3>{isMarket ? "Net sales by market" : "Net sales by category"}</h3>
         {isMarket && (
           <label class="check">
-            <input type="checkbox" checked={ukOff} onChange={(e) => setUkOff(e.currentTarget.checked)} />
+            <input type="checkbox" checked={hideUk} disabled={ukChosen} onChange={(e) => setUkOff(e.currentTarget.checked)} />
             Hide the UK to compare the rest
           </label>
         )}

@@ -5,7 +5,7 @@ import { sliceOrders, type Filters } from "./model";
 import { Arrivals } from "./components/Arrivals";
 import { Customers } from "./components/Customers";
 import { FilterBar } from "./components/FilterBar";
-import { Headline } from "./components/Headline";
+import { Headline, subject } from "./components/Headline";
 import { MoneyBars } from "./components/MoneyBars";
 import { Months } from "./components/Months";
 import { Pipeline } from "./components/Pipeline";
@@ -110,7 +110,7 @@ function Dashboard({ meta, orders, products, productFailure, onRetryProducts }: 
 
   // Links to #pipeline arrive before the section exists, so scroll once it does.
   useEffect(() => {
-    if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
+    document.getElementById(location.hash.slice(1))?.scrollIntoView();
   }, []);
 
   const slice = useMemo(() => sliceOrders(meta, orders, filters), [meta, orders, filters]);
@@ -125,6 +125,12 @@ function Dashboard({ meta, orders, products, productFailure, onRetryProducts }: 
           onChange={change}
           onReset={isDefault ? null : () => change(defaults(meta))}
         />
+        {!isDefault && (
+          <div class="active-filters">
+            <p>{subject(meta, filters)}</p>
+            <a href="#sales">Change</a>
+          </div>
+        )}
         <div class="wrap">
           <div class="lead">
             <Headline meta={meta} slice={slice} filters={filters} />
