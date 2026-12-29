@@ -31,6 +31,7 @@ export function Months({ meta, slice, filters, onChange }: Props) {
   const highest = Math.max(0, ...values.map((value) => value.gross));
   const lowest = Math.min(0, ...values.map(net));
   // A month a few pounds below zero should not cost a quarter of the plot.
+  const empty = highest === 0 && lowest === 0;
   const axis = ticks(-lowest > highest * 0.05 ? lowest : 0, highest);
   const low = axis[0];
   const high = axis[axis.length - 1];
@@ -81,13 +82,15 @@ export function Months({ meta, slice, filters, onChange }: Props) {
           ))}
         </fieldset>
       </div>
-      <p class="legend">
-        <span><i class="swatch sales" /> Net</span>
-        <span><i class="swatch returns" /> Returned</span>
-        <span class="hint">Click a month to filter. Drag for a range.</span>
-      </p>
+      {!empty && (
+        <p class="legend">
+          <span><i class="swatch sales" /> Net</span>
+          <span><i class="swatch returns" /> Returned</span>
+          <span class="hint">Click a month to filter. Drag for a range.</span>
+        </p>
+      )}
       <div ref={ref} class="plot">
-        {highest === 0 && lowest === 0 ? (
+        {empty ? (
           <p class="empty">No sales match these filters.</p>
         ) : width > 0 && (
           <svg
@@ -188,11 +191,13 @@ export function Months({ meta, slice, filters, onChange }: Props) {
           </svg>
         )}
       </div>
-      <figcaption>
-        <i class="swatch hatched" /> {monthLong(meta.months[last].month)} stops on {lastDay}:{" "}
-        {money(net(slice.byMonth[last]))} net from {meta.months[last].trading_days} trading days. Compare
-        it per trading day, not by total.
-      </figcaption>
+      {!empty && (
+        <figcaption>
+          <i class="swatch hatched" /> {monthLong(meta.months[last].month)} stops on {lastDay}:{" "}
+          {money(net(slice.byMonth[last]))} net from {meta.months[last].trading_days} trading days. Compare
+          it per trading day, not by total.
+        </figcaption>
+      )}
     </figure>
   );
 }
