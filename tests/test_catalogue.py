@@ -1,4 +1,5 @@
 import pytest
+
 from etl.catalogue import NOT_A_PRODUCT, UNCATEGORISED, categorise, item_type
 
 

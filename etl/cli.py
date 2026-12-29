@@ -1,60 +1,40 @@
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 
-from etl.config import database_url, load_config
-from etl.extract import download_dataset
-from etl.load import get_engine, load_star_schema, run_ddl
-from etl.logging_utils import get_logger
-from etl.quality import run_warehouse_quality_checks
-from etl.transform import (
-    apply_incremental_filter,
-    build_dimensions_and_fact,
-    clean_sales,
-    read_source_excel,
-    update_incremental_state,
-)
-from etl.validate import validate_raw_sales, validate_star_schema
-
-logger = get_logger(__name__)
+from etl import pipeline
+from etl.export import export_dashboard
 
 
-def run_pipeline() -> None:
-    config = load_config()
-    dataset_config = config["dataset"]
-    paths = config["paths"]
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="etl", description="Online retail ETL pipeline")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("extract", help="download and unzip the source file")
+    commands.add_parser("transform", help="clean the source and split accepted from rejected rows")
+    for name, text in (
+        ("load", "load the last transform into PostgreSQL and check it"),
+        ("run", "extract, transform and load"),
+    ):
+        command = commands.add_parser(name, help=text)
+        command.add_argument(
+            "--full", action="store_true", help="reload all history, not just recent rows"
+        )
+    commands.add_parser("export", help="write the dashboard data files from the warehouse")
+    args = parser.parse_args(argv)
 
-    extract_dir = download_dataset(
-        dataset_config["url"],
-        dataset_config["archive_path"],
-        dataset_config["extract_dir"],
-    )
-    source_files = sorted(Path(extract_dir).glob(dataset_config["source_file_pattern"]))
-    if not source_files:
-        raise FileNotFoundError(f"No source files found in {extract_dir}")
-
-    raw_df = read_source_excel(source_files[0])
-    validate_raw_sales(raw_df, config["quality"]["required_columns"])
-    clean_df = clean_sales(raw_df)
-    incremental_df = apply_incremental_filter(clean_df, paths["incremental_state_file"])
-    tables = build_dimensions_and_fact(incremental_df)
-    validate_star_schema(tables)
-
-    engine = get_engine(database_url())
-    run_ddl(engine)
-    load_star_schema(engine, tables, config["warehouse"]["batch_size"])
-    run_warehouse_quality_checks(engine)
-    update_incremental_state(incremental_df, paths["incremental_state_file"])
-    logger.info("ETL pipeline completed successfully with %s rows", len(incremental_df))
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Retail sales ETL pipeline")
-    parser.add_argument("command", choices=["run"])
-    args = parser.parse_args()
-    if args.command == "run":
-        run_pipeline()
+    if args.command == "export":
+        export_dashboard()
+        return
+    try:
+        if args.command == "extract":
+            pipeline.extract()
+        if args.command in ("transform", "run"):
+            pipeline.transform()
+        if args.command in ("load", "run"):
+            pipeline.load(full=args.full)
+    except Exception as error:
+        pipeline.record_failure(error)
+        raise
 
 
 if __name__ == "__main__":

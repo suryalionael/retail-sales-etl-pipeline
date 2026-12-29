@@ -1,72 +1,85 @@
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
 import pandas as pd
-from etl.transform import (
-    apply_incremental_filter,
-    build_dimensions_and_fact,
-    categorize_product,
-    clean_sales,
-    update_incremental_state,
-)
-from etl.validate import validate_star_schema
+
+from conftest import raw
+from etl.transform import REJECT_REASONS, build_dim_date, normalise, split_rows
+
+DAY = "2011-01-04 10:00"
+GOOD = ("536365", "85123A", "WHITE HEART", 6, DAY, 2.55, 17850, "United Kingdom")
 
 
-def _raw_sales() -> pd.DataFrame:
-    return pd.DataFrame(
-        {
-            "InvoiceNo": ["1001", "1001", "C1002", "1003"],
-            "StockCode": ["A1", "B2", "A1", "C3"],
-            "Description": ["RED MUG", "PAPER CARD", "RED MUG", "WOODEN HEART"],
-            "Quantity": [2, 1, -1, 3],
-            "InvoiceDate": pd.to_datetime(["2024-01-01", "2024-01-01", "2024-01-02", "2024-01-03"]),
-            "UnitPrice": [5.0, 2.5, 5.0, 4.0],
-            "CustomerID": [12345, 12345, 12345, None],
-            "Country": ["United Kingdom", "United Kingdom", "France", "France"],
-        }
-    )
+def reasons(*rows: tuple) -> list[str]:
+    _, rejected = split_rows(normalise(raw(*rows)))
+    return rejected["reject_reason"].tolist()
 
 
-def test_clean_sales_removes_returns_and_calculates_line_amounts() -> None:
-    clean = clean_sales(_raw_sales())
+def test_every_row_is_accepted_or_rejected_with_a_reason() -> None:
+    rows = [
+        GOOD,
+        ("C536379", "85123A", "WHITE HEART", -1, DAY, 2.55, 17850, "United Kingdom"),
+        ("536414", "22139", None, 56, DAY, 0.0, None, "United Kingdom"),
+        ("A563185", "B", "Adjust bad debt", 1, DAY, 11062.06, None, "United Kingdom"),
+        ("537032", "21275", "?", -30, DAY, 0.0, None, "United Kingdom"),
+        ("539263", "22560", "CLAY", 4, DAY, 0.0, 12415, "Germany"),
+        ("C536380", "22560", "CLAY", 4, DAY, 1.0, 12415, "Germany"),
+        (None, "22560", "CLAY", 4, DAY, 1.0, 12415, "Germany"),
+        GOOD,
+    ]
+    accepted, rejected = split_rows(normalise(raw(*rows)))
 
-    assert list(clean["InvoiceNo"]) == ["1001", "1001", "1003"]
-    assert clean["sales_amount"].tolist() == [10.0, 2.5, 12.0]
-    assert clean["line_no"].tolist() == [1, 2, 1]
-
-
-def test_build_dimensions_and_fact_produces_valid_star_schema() -> None:
-    tables = build_dimensions_and_fact(clean_sales(_raw_sales()))
-
-    assert set(tables) == {"dim_date", "dim_store", "dim_product", "fact_sales_stage"}
-    assert len(tables["dim_store"]) == 2
-    assert len(tables["fact_sales_stage"]) == 3
-    validate_star_schema(tables)
-
-
-def test_incremental_state_filters_newer_records(tmp_path: Path) -> None:
-    clean = clean_sales(_raw_sales())
-    state_file = tmp_path / "state.json"
-    update_incremental_state(clean.iloc[:2], state_file)
-
-    incremental = apply_incremental_filter(clean, state_file)
-
-    assert len(incremental) == 1
-    assert incremental.iloc[0]["InvoiceNo"] == "1003"
-
-
-def test_incremental_state_accepts_fact_stage_column(tmp_path: Path) -> None:
-    tables = build_dimensions_and_fact(clean_sales(_raw_sales()))
-    state_file = tmp_path / "state.json"
-
-    update_incremental_state(tables["fact_sales_stage"], state_file)
-
-    assert json.loads(state_file.read_text(encoding="utf-8"))["last_invoice_ts"]
+    assert accepted["line_type"].tolist() == ["sale", "cancellation"]
+    assert rejected["reject_reason"].tolist() == [
+        "missing_description",
+        "accounting_entry",
+        "stock_write_off",
+        "zero_price",
+        "sign_mismatch",
+        "missing_key_field",
+        "exact_duplicate",
+    ]
+    assert set(rejected["reject_reason"]) == set(REJECT_REASONS)
+    assert len(accepted) + len(rejected) == len(rows)
 
 
-def test_product_category_rules_are_deterministic() -> None:
-    assert categorize_product("RED MUG", "A1") == "KITCHEN"
-    assert categorize_product("PAPER CARD", "B2") == "STATIONERY"
-    assert categorize_product("UNMATCHED ITEM", "Z9") == "OTHER"
+def test_cancellations_keep_their_negative_value() -> None:
+    line = ("C536379", "85123A", "WHITE HEART", -2, DAY, 2.55, 17850, "United Kingdom")
+    accepted, _ = split_rows(normalise(raw(line)))
+    assert accepted["amount"].tolist() == [-5.1]
+
+
+def test_a_row_failing_several_rules_is_counted_once() -> None:
+    assert reasons(("536414", "22139", None, -5, DAY, 0.0, None, "United Kingdom")) == [
+        "missing_description"
+    ]
+
+
+def test_same_product_twice_on_an_invoice_is_kept_when_anything_differs() -> None:
+    other = (*GOOD[:3], 12, *GOOD[4:])
+    assert reasons(GOOD, other) == []
+
+
+def test_stock_code_case_does_not_split_a_product() -> None:
+    lower = ("536370", "85123a", *GOOD[2:])
+    assert normalise(raw(GOOD, lower))["stock_code"].nunique() == 1
+
+
+def test_line_id_does_not_depend_on_row_order_or_batch() -> None:
+    a, b = GOOD, ("536366", *GOOD[1:])
+    together = normalise(raw(b, a)).set_index("invoice_no")["line_id"]
+    alone = normalise(raw(a)).set_index("invoice_no")["line_id"]
+    assert together["536365"] == alone["536365"]
+    assert together.is_unique
+
+
+def test_unreadable_values_are_rejected_not_crashed_on() -> None:
+    bad_quantity = (*GOOD[:3], "six", *GOOD[4:])
+    fractional = (*GOOD[:3], 1.5, *GOOD[4:])
+    assert reasons(bad_quantity) == ["missing_key_field"]
+    assert reasons(fractional) == ["missing_key_field"]
+
+
+def test_date_dimension_includes_days_without_sales() -> None:
+    dates = build_dim_date(pd.Series(pd.to_datetime(["2011-01-07 15:00", "2011-01-10 09:00"])))
+    assert dates["day_name"].tolist() == ["Friday", "Saturday", "Sunday", "Monday"]
+    assert dates["date_key"].iloc[0] == 20110107

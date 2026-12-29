@@ -1,45 +1,69 @@
+"""Checks on the warehouse, run inside the load transaction before it commits."""
+
 from __future__ import annotations
 
-from sqlalchemy import text
-from sqlalchemy.engine import Engine
+import pandas as pd
+import psycopg
+
+from etl.catalogue import UNCATEGORISED
+from etl.validate import Check
 
 
-def run_warehouse_quality_checks(engine: Engine) -> None:
-    checks = {
-        "fact rows": "SELECT COUNT(*) FROM fact_sales",
-        "missing dates": """
-            SELECT COUNT(*) FROM fact_sales f
-            LEFT JOIN dim_date d ON d.date_key = f.date_key
-            WHERE d.date_key IS NULL
-        """,
-        "missing stores": """
-            SELECT COUNT(*) FROM fact_sales f
-            LEFT JOIN dim_store s ON s.store_key = f.store_key
-            WHERE s.store_key IS NULL
-        """,
-        "missing products": """
-            SELECT COUNT(*) FROM fact_sales f
-            LEFT JOIN dim_product p ON p.product_key = f.product_key
-            WHERE p.product_key IS NULL
-        """,
-        "duplicate facts": """
-            SELECT COUNT(*) FROM (
-                SELECT invoice_no, line_no
-                FROM fact_sales
-                GROUP BY invoice_no, line_no
-                HAVING COUNT(*) > 1
-            ) duplicates
-        """,
-        "null measures": """
-            SELECT COUNT(*) FROM fact_sales
-            WHERE quantity IS NULL OR unit_price IS NULL OR sales_amount IS NULL
-        """,
-    }
+def check_warehouse(conn: psycopg.Connection, batch: pd.DataFrame, limits: dict) -> list[Check]:
+    def scalar(sql: str, params: tuple = ()):
+        return conn.execute(sql, params).fetchone()[0] or 0
 
-    with engine.begin() as connection:
-        for name, sql in checks.items():
-            value = connection.execute(text(sql)).scalar_one()
-            if name == "fact rows" and value == 0:
-                raise ValueError("warehouse quality failed: fact_sales is empty")
-            if name != "fact rows" and value != 0:
-                raise ValueError(f"warehouse quality failed: {name}={value}")
+    fact_rows = scalar("SELECT count(*) FROM fact_sales")
+    missing = scalar(
+        "SELECT count(*) FROM stage s"
+        " WHERE NOT EXISTS (SELECT 1 FROM fact_sales f WHERE f.line_id = s.line_id)"
+    )
+    loaded_amount = scalar(
+        "SELECT sum(f.sales_amount) FROM fact_sales f JOIN stage s USING (line_id)"
+    )
+    gap = abs(round(float(batch["amount"].sum()) - float(loaded_amount), 2))
+    unnamed = scalar("SELECT count(*) FROM dim_product WHERE category = ''")
+    uncategorised = float(
+        scalar(
+            "SELECT sum(net_sales) FILTER (WHERE category = %s) / nullif(sum(net_sales), 0)"
+            " FROM sales_lines",
+            (UNCATEGORISED,),
+        )
+    )
+    limit = limits["warn_uncategorised_rate"]
+    return [
+        Check("warehouse", "fact_not_empty", "Rows in fact_sales", fact_rows, "> 0", fact_rows > 0),
+        Check(
+            "warehouse",
+            "batch_rows_loaded",
+            "Batch rows that did not reach fact_sales",
+            missing,
+            "= 0",
+            missing == 0,
+        ),
+        Check(
+            "warehouse",
+            "batch_money_loaded",
+            "Difference (£) between the batch and the same rows summed in the warehouse",
+            gap,
+            "= 0",
+            gap == 0,
+        ),
+        Check(
+            "warehouse",
+            "products_classified",
+            "Products with no category or type decision",
+            unnamed,
+            "= 0",
+            unnamed == 0,
+        ),
+        Check(
+            "warehouse",
+            "uncategorised_rate",
+            "Share of net product sales in products the name rules could not place",
+            round(uncategorised, 5),
+            f"<= {limit:g}",
+            uncategorised <= limit,
+            blocking=False,
+        ),
+    ]

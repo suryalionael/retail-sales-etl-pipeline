@@ -1,84 +1,45 @@
 from __future__ import annotations
 
-import pandas as pd
 import pytest
-from etl.transform import apply_incremental_filter, update_incremental_state
-from etl.validate import validate_raw_sales, validate_star_schema
+
+from conftest import raw
+from etl.pipeline import transform_frame
+from etl.validate import QualityError
+
+DAY = "2011-01-04 10:00"
 
 
-def _raw_sales() -> pd.DataFrame:
-    return pd.DataFrame(
-        {
-            "InvoiceNo": ["1001"],
-            "StockCode": ["A1"],
-            "Description": ["RED MUG"],
-            "Quantity": [1],
-            "InvoiceDate": pd.to_datetime(["2024-01-01"]),
-            "UnitPrice": [5.0],
-            "CustomerID": [12345],
-            "Country": ["United Kingdom"],
-        }
-    )
+def good(number: int) -> tuple:
+    return (str(number), "85123A", "WHITE HEART", 6, DAY, 2.55, 17850, "United Kingdom")
 
 
-def test_validate_raw_sales_passes_with_required_columns() -> None:
-    validate_raw_sales(_raw_sales(), list(_raw_sales().columns))
+NO_DESCRIPTION = ("536414", "22139", None, 56, DAY, 0.0, None, "United Kingdom")
 
 
-def test_validate_raw_sales_fails_on_missing_columns() -> None:
-    df = _raw_sales().drop(columns=["Country"])
-    with pytest.raises(ValueError, match="missing columns"):
-        validate_raw_sales(df, list(_raw_sales().columns))
+def test_null_descriptions_are_rejected_without_stopping_the_run(config: dict) -> None:
+    """Regression: 1,454 null descriptions in the real file used to abort every run."""
+    result = transform_frame(raw(*map(good, range(99)), NO_DESCRIPTION), config["quality"])
+    assert result["accepted"]["rows"] == 99
+    counts = {item["reason"]: item["rows"] for item in result["rejected"]["by_reason"]}
+    assert counts["missing_description"] == 1
 
 
-def test_validate_raw_sales_fails_on_null_required_fields() -> None:
-    df = _raw_sales()
-    df.loc[0, "InvoiceNo"] = None
-    with pytest.raises(ValueError, match="null checks"):
-        validate_raw_sales(df, list(_raw_sales().columns))
+def test_too_many_rejects_stop_the_run(config: dict) -> None:
+    with pytest.raises(QualityError, match="reject_rate"):
+        transform_frame(raw(*map(good, range(9)), NO_DESCRIPTION), config["quality"])
 
 
-def test_validate_star_schema_fails_on_duplicate_fact_keys() -> None:
-    fact = pd.DataFrame(
-        {
-            "invoice_no": ["1001", "1001"],
-            "line_no": [1, 1],
-            "invoice_ts": pd.to_datetime(["2024-01-01", "2024-01-01"]),
-            "date_key": [20240101, 20240101],
-            "country": ["United Kingdom", "United Kingdom"],
-            "stock_code": ["A1", "A1"],
-            "customer_id": ["12345", "12345"],
-            "quantity": [1, 1],
-            "unit_price": [5.0, 5.0],
-            "sales_amount": [5.0, 5.0],
-        }
-    )
-    tables = {
-        "dim_date": pd.DataFrame({"date_key": [20240101]}),
-        "dim_store": pd.DataFrame({"country": ["United Kingdom"]}),
-        "dim_product": pd.DataFrame({"stock_code": ["A1"]}),
-        "fact_sales_stage": fact,
-    }
-    with pytest.raises(ValueError, match="duplicate validation failed"):
-        validate_star_schema(tables)
+def test_missing_invoice_numbers_have_a_tighter_limit(config: dict) -> None:
+    no_invoice = (None, *good(0)[1:])
+    with pytest.raises(QualityError, match="missing_key_rate"):
+        transform_frame(raw(*map(good, range(99)), no_invoice), config["quality"])
 
 
-def test_incremental_filter_returns_no_rows_after_successful_batch(tmp_path) -> None:
-    df = pd.DataFrame({"InvoiceDate": pd.to_datetime(["2024-01-01", "2024-01-02"])})
-    state_file = tmp_path / "state.json"
-    update_incremental_state(df, state_file)
-
-    assert apply_incremental_filter(df, state_file).empty
+def test_missing_column_stops_the_run(config: dict) -> None:
+    with pytest.raises(QualityError, match="required_columns"):
+        transform_frame(raw(good(1)).drop(columns=["Country"]), config["quality"])
 
 
-def test_empty_incremental_batch_does_not_advance_state(tmp_path) -> None:
-    df = pd.DataFrame({"InvoiceDate": pd.to_datetime(["2024-01-01"])})
-    state_file = tmp_path / "state.json"
-    update_incremental_state(df, state_file)
-    original_state = state_file.read_text(encoding="utf-8")
-
-    update_incremental_state(
-        pd.DataFrame({"InvoiceDate": pd.Series(dtype="datetime64[ns]")}), state_file
-    )
-
-    assert state_file.read_text(encoding="utf-8") == original_state
+def test_empty_file_stops_the_run(config: dict) -> None:
+    with pytest.raises(QualityError, match="has_rows"):
+        transform_frame(raw(good(1)).iloc[:0], config["quality"])

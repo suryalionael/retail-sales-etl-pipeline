@@ -1,61 +1,131 @@
+"""Checks on the source file and on the accept/reject split, run before anything is loaded."""
+
 from __future__ import annotations
+
+from dataclasses import asdict, dataclass
 
 import pandas as pd
 
-try:
-    import great_expectations as gx
-except ImportError:  # pragma: no cover - dependency is installed in the project runtime
-    gx = None
+
+@dataclass
+class Check:
+    stage: str  # source, split or warehouse
+    name: str
+    description: str
+    observed: float
+    limit: str
+    passed: bool
+    blocking: bool = True
+
+    def as_dict(self) -> dict:
+        return asdict(self)
 
 
-def validate_raw_sales(df: pd.DataFrame, required_columns: list[str]) -> None:
-    _mark_gx_validation_runtime()
-    missing_columns = sorted(set(required_columns) - set(df.columns))
-    if missing_columns:
-        raise ValueError(f"raw sales validation failed: missing columns={missing_columns}")
-    required_not_null = [
-        "InvoiceNo",
-        "StockCode",
-        "Description",
-        "InvoiceDate",
-        "Quantity",
-        "UnitPrice",
+class QualityError(ValueError):
+    """A blocking check failed. Carries every check so the manifest can record them."""
+
+    def __init__(self, checks: list[Check]):
+        self.checks = checks
+        failed = [f"{c.name} ({c.observed}, limit {c.limit})" for c in checks if _blocks(c)]
+        super().__init__("quality checks failed: " + "; ".join(failed))
+
+
+def _blocks(check: Check) -> bool:
+    return check.blocking and not check.passed
+
+
+def raise_on_failure(checks: list[Check]) -> None:
+    if any(_blocks(check) for check in checks):
+        raise QualityError(checks)
+
+
+def check_source(raw_df: pd.DataFrame, required_columns: list[str]) -> list[Check]:
+    present = {str(column).strip() for column in raw_df.columns}
+    missing = sorted(set(required_columns) - present)
+    return [
+        Check(
+            "source",
+            "required_columns",
+            "Required columns missing from the file" + (f": {missing}" if missing else ""),
+            len(missing),
+            "= 0",
+            not missing,
+        ),
+        Check("source", "has_rows", "Rows in the source file", len(raw_df), "> 0", len(raw_df) > 0),
     ]
-    null_failures = {column: int(df[column].isna().sum()) for column in required_not_null}
-    null_failures = {column: count for column, count in null_failures.items() if count > 0}
-    if null_failures:
-        raise ValueError(f"raw sales validation failed: null checks={null_failures}")
 
 
-def validate_star_schema(tables: dict[str, pd.DataFrame]) -> None:
-    _mark_gx_validation_runtime()
-    fact = tables["fact_sales_stage"]
-    dim_date = tables["dim_date"]
-    dim_store = tables["dim_store"]
-    dim_product = tables["dim_product"]
-
-    duplicate_failures = {
-        "dim_date.date_key": int(dim_date["date_key"].duplicated().sum()),
-        "dim_store.country": int(dim_store["country"].duplicated().sum()),
-        "dim_product.stock_code": int(dim_product["stock_code"].duplicated().sum()),
-        "fact_sales.invoice_no_line_no": int(fact.duplicated(["invoice_no", "line_no"]).sum()),
-    }
-    duplicate_failures = {name: count for name, count in duplicate_failures.items() if count > 0}
-    if duplicate_failures:
-        raise ValueError(f"duplicate validation failed: {duplicate_failures}")
-
-    missing_dates = set(fact["date_key"]) - set(dim_date["date_key"])
-    missing_stores = set(fact["country"]) - set(dim_store["country"])
-    missing_products = set(fact["stock_code"]) - set(dim_product["stock_code"])
-    if missing_dates or missing_stores or missing_products:
-        raise ValueError(
-            "referential integrity failed: "
-            f"dates={len(missing_dates)} stores={len(missing_stores)} products={len(missing_products)}"
+def check_split(
+    normalised: pd.DataFrame, accepted: pd.DataFrame, rejected: pd.DataFrame, limits: dict
+) -> list[Check]:
+    rows = len(normalised)
+    unexplained_rows = rows - len(accepted) - len(rejected)
+    unexplained_amount = abs(
+        round(
+            float(normalised["amount"].sum() - accepted["amount"].sum() - rejected["amount"].sum()),
+            2,
         )
+    )
+    reject_rate = len(rejected) / rows
+    key_rate = float((rejected["reject_reason"] == "missing_key_field").sum()) / rows
+    no_customer = float(accepted["customer_id"].isna().mean()) if len(accepted) else 0.0
+    mixed = int((accepted.groupby("invoice_no")["country"].nunique() > 1).sum())
+
+    return [
+        Check(
+            "split",
+            "rows_accounted_for",
+            "Source rows that are neither accepted nor rejected",
+            unexplained_rows,
+            "= 0",
+            unexplained_rows == 0,
+        ),
+        Check(
+            "split",
+            "money_accounted_for",
+            "Source value (£) missing from accepted plus rejected rows",
+            unexplained_amount,
+            "= 0",
+            unexplained_amount == 0,
+        ),
+        _at_most(
+            "reject_rate", "Share of source rows rejected", reject_rate, limits["max_reject_rate"]
+        ),
+        _at_most(
+            "missing_key_rate",
+            "Share of rows with a missing key field",
+            key_rate,
+            limits["max_missing_key_rate"],
+        ),
+        Check(
+            "split",
+            "unique_lines",
+            "Accepted rows that share a line_id",
+            int(accepted["line_id"].duplicated().sum()),
+            "= 0",
+            not accepted["line_id"].duplicated().any(),
+        ),
+        Check(
+            "split",
+            "one_country_per_invoice",
+            "Invoices booked to more than one country",
+            mixed,
+            "= 0",
+            mixed == 0,
+        ),
+        _at_most(
+            "missing_customer_rate",
+            "Share of accepted rows with no customer ID (kept, but left out of customer views)",
+            no_customer,
+            limits["warn_missing_customer_rate"],
+            blocking=False,
+        ),
+    ]
 
 
-def _mark_gx_validation_runtime() -> None:
-    # Checks are expressed in pandas so unit tests and CI stay lightweight.
-    # Docker/Airflow installs Great Expectations from requirements-airflow.txt.
-    if gx is not None:
-        _ = gx
+def _at_most(
+    name: str, description: str, value: float, limit: float, blocking: bool = True
+) -> Check:
+    return Check(
+        "split", name, description, round(value, 5), f"<= {limit:g}", value <= limit, blocking
+    )
