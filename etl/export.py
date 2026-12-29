@@ -70,6 +70,7 @@ def build_files(conn: psycopg.Connection) -> dict[str, dict]:
             "categories": categories,
             "customers": len(customers),
             "cancelled_orders": _cancelled_orders(conn),
+            "misbooked_reversals": _misbooked_reversals(conn),
         },
         "orders": _orders(lines),
         "products": {
@@ -184,7 +185,7 @@ def _cancelled_orders(conn: psycopg.Connection) -> list[dict]:
     return _query(
         conn,
         """
-        SELECT c.invoice_no, c.stock_code, c.product_name, c.country,
+        SELECT c.invoice_no, c.stock_code, c.product_name, c.category, c.country,
                -c.quantity AS units, -c.returns::float8 AS amount,
                to_char(c.invoice_ts, 'YYYY-MM-DD"T"HH24:MI') AS cancelled_at,
                s.invoice_no AS sale_invoice,
@@ -200,5 +201,25 @@ def _cancelled_orders(conn: psycopg.Connection) -> list[dict]:
         WHERE c.returns < 0
         ORDER BY c.returns, c.invoice_no
         LIMIT 5
+        """,
+    ).to_dict("records")
+
+
+def _misbooked_reversals(conn: psycopg.Connection) -> list[dict]:
+    """Product sales over £1,000 reversed the same day under a non-product code.
+
+    Net product sales still include these, because the reversal sits in other charges.
+    """
+    return _query(
+        conn,
+        """
+        SELECT s.stock_code, s.invoice_no AS sale_invoice, r.invoice_no AS reversal_invoice,
+               s.gross_sales::float8 AS amount
+        FROM sales_lines r
+        JOIN sales_lines s
+          ON s.customer_id = r.customer_id AND s.full_date = r.full_date
+         AND s.gross_sales = -r.other_charges AND s.invoice_ts <= r.invoice_ts
+        WHERE r.line_type = 'cancellation' AND r.other_charges <= -1000
+        ORDER BY s.gross_sales DESC, s.invoice_no
         """,
     ).to_dict("records")
