@@ -1,17 +1,13 @@
-# Power BI Dashboard
+# Power BI
 
-Connect Power BI Desktop to PostgreSQL:
+This is optional. The web dashboard does not need it, and no `.pbix` file is included.
 
-- Server: `localhost:5432`
-- Database: `retail_warehouse`
-- Mode: Import or DirectQuery
-- Tables: `fact_sales`, `dim_date`, `dim_store`, `dim_product`
+1. Load the warehouse with `make db` and `make etl`.
+2. In Power BI Desktop, connect to PostgreSQL at `localhost:5432`, database `retail_warehouse`.
+3. Import the view `sales_lines`. For a star model, import `fact_sales`, `dim_date`, `dim_market`
+   and `dim_product` instead.
 
-Recommended visuals:
+In the view, use `net_sales` for product sales after returns. `fact_sales` also holds postage and
+fees, so filter `dim_product.item_type` to `product` if you use it directly.
 
-- Line chart: `dim_date.full_date` vs `SUM(fact_sales.sales_amount)`
-- Bar chart: `dim_product.category` vs `SUM(fact_sales.sales_amount)`
-- Map or bar chart: `dim_store.store_name` vs `SUM(fact_sales.sales_amount)`
-- Table/bar chart: top `dim_product.product_name` by `SUM(fact_sales.sales_amount)`
-
-The repository keeps instructions instead of a `.pbix` binary so the dashboard can be recreated and connected to the local warehouse without committing large proprietary artifacts.
+December 2011 stops on the 9th, so do not read it as a drop.
