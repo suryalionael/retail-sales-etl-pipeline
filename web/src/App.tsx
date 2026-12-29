@@ -20,12 +20,18 @@ export function App() {
   const [products, setProducts] = useState<Products | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
-  const load = useCallback(() => {
+  const [productFailure, setProductFailure] = useState<string | null>(null);
+
+  const getCore = useCallback(() => {
     setFailure(null);
     loadCore().then(setCore, (error: Error) => setFailure(error.message));
-    loadProducts().then(setProducts, (error: Error) => setFailure(error.message));
   }, []);
-  useEffect(load, [load]);
+  const getProducts = useCallback(() => {
+    setProductFailure(null);
+    loadProducts().then(setProducts, (error: Error) => setProductFailure(error.message));
+  }, []);
+  useEffect(getCore, [getCore]);
+  useEffect(getProducts, [getProducts]);
 
   return (
     <>
@@ -46,13 +52,13 @@ export function App() {
         {failure ? (
           <div class="wrap notice" role="alert">
             <h2>The sales data did not load</h2>
-            <p>{failure}. Check your connection, then try again.</p>
-            <button type="button" class="button" onClick={load}>
+            <p>{failure}</p>
+            <button type="button" class="button" onClick={getCore}>
               Load the data again
             </button>
           </div>
         ) : core ? (
-          <Dashboard meta={core[0]} orders={core[1]} products={products} />
+          <Dashboard meta={core[0]} orders={core[1]} products={products} productFailure={productFailure} onRetryProducts={getProducts} />
         ) : (
           <Loading />
         )}
@@ -78,9 +84,11 @@ interface DashboardProps {
   meta: Meta;
   orders: Orders;
   products: Products | null;
+  productFailure: string | null;
+  onRetryProducts: () => void;
 }
 
-function Dashboard({ meta, orders, products }: DashboardProps) {
+function Dashboard({ meta, orders, products, productFailure, onRetryProducts }: DashboardProps) {
   const [filters, setFilters] = useState(() => readFilters(meta, location.search));
 
   const change = useCallback(
@@ -126,7 +134,13 @@ function Dashboard({ meta, orders, products }: DashboardProps) {
             <MoneyBars dimension="market" meta={meta} slice={slice} filters={filters} onChange={change} />
             <MoneyBars dimension="category" meta={meta} slice={slice} filters={filters} onChange={change} />
           </div>
-          <ProductTable meta={meta} products={products} filters={filters} />
+          <ProductTable
+            meta={meta}
+            products={products}
+            failure={productFailure}
+            onRetry={onRetryProducts}
+            filters={filters}
+          />
           <div class="pair">
             <Customers slice={slice} />
             <Arrivals slice={slice} />

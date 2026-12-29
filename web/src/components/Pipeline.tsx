@@ -7,7 +7,7 @@ const REASONS: Record<string, string> = {
   zero_price: "Zero price",
   stock_write_off: "Stock written off",
   accounting_entry: "Bad-debt entry",
-  sign_mismatch: "Cancellation with a positive quantity",
+  sign_mismatch: "Sign mismatch",
   missing_key_field: "Missing key field",
 };
 const STAGES: Record<Check["stage"], string> = {
@@ -122,7 +122,11 @@ export function Pipeline({ meta }: { meta: Meta }) {
               <tbody>
                 {run.checks.map((check) => (
                   <tr key={check.name}>
-                    <th scope="row">{check.description}</th>
+                    <th scope="row">
+                      {check.description}
+                      {!check.blocking && <small> Warns only.</small>}
+                      <small class="narrow-only">Allowed: {limit(check)}</small>
+                    </th>
                     <td class="wide-only">{STAGES[check.stage]}</td>
                     <td class="num">{observed(check)}</td>
                     <td class="num wide-only">{limit(check)}</td>

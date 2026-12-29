@@ -15,20 +15,20 @@ export function Headline({ meta, slice, filters }: Props) {
     <div class="headline" aria-live="polite">
       <h2>{subject(meta, filters)}</h2>
       <p class="figure">{money(total)}</p>
-      <p class="figure-label">net product sales, after {money(-slice.total.returns)} came back</p>
+      <p class="figure-label">net product sales from {count(slice.orders)} orders</p>
       <p class="finding">{finding(meta, slice, filters)}</p>
       <dl class="facts">
-        <div>
-          <dt>Orders</dt>
-          <dd>{count(slice.orders)}</dd>
-        </div>
         <div>
           <dt>Gross sales</dt>
           <dd>{money(slice.total.gross)}</dd>
         </div>
+        <div class="came-off">
+          <dt>Came back ({percent(returnRate(slice.total))})</dt>
+          <dd>{money(slice.total.returns)}</dd>
+        </div>
         <div>
-          <dt>Returned</dt>
-          <dd>{percent(returnRate(slice.total))}</dd>
+          <dt>Net sales</dt>
+          <dd>{money(total)}</dd>
         </div>
       </dl>
       <p class="trace">

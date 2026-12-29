@@ -95,8 +95,10 @@ export interface Products {
 }
 
 async function getJson<T>(name: string): Promise<T> {
-  const response = await fetch(`/data/${name}.json`);
-  if (!response.ok) throw new Error(`${name}.json returned ${response.status}`);
+  const response = await fetch(`/data/${name}.json`).catch(() => {
+    throw new Error("The site could not be reached. Check your connection, then try again.");
+  });
+  if (!response.ok) throw new Error(`The server returned ${response.status} for ${name}.json. Try again.`);
   return response.json() as Promise<T>;
 }
 

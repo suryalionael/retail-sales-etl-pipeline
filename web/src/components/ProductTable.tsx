@@ -6,6 +6,8 @@ import { net, returnRate, sliceProducts, type Filters, type ProductRow } from ".
 interface Props {
   meta: Meta;
   products: Products | null;
+  failure: string | null;
+  onRetry: () => void;
   filters: Filters;
 }
 
@@ -20,7 +22,7 @@ const STEP = 10;
 /** A return rate on a few pounds of sales is noise, so ranking by rate needs this much gross. */
 const RATE_MINIMUM = 1000_00;
 
-export function ProductTable({ meta, products, filters }: Props) {
+export function ProductTable({ meta, products, failure, onRetry, filters }: Props) {
   const [sort, setSort] = useState<{ column: Column; down: boolean }>({ column: "net", down: true });
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(STEP);
@@ -66,7 +68,14 @@ export function ProductTable({ meta, products, filters }: Props) {
           sum(rows) > 0 &&
           `${count(rows.length)} products sold. The top ten make ${percent(sum(topTen) / sum(rows))} of net sales.`}
       </p>
-      {!products ? (
+      {failure ? (
+        <div class="empty" role="alert">
+          <p>The product list did not load. {failure}</p>
+          <button type="button" class="button" onClick={onRetry}>
+            Load products again
+          </button>
+        </div>
+      ) : !products ? (
         <p role="status" class="empty">Loading products…</p>
       ) : found.length === 0 ? (
         <p class="empty">

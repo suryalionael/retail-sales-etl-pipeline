@@ -28,13 +28,13 @@ export function Months({ meta, slice, filters, onChange }: Props) {
     gross: gross * scale(month),
     returns: returns * scale(month),
   }));
-  const axis = ticks(
-    Math.min(0, ...values.map(net)),
-    Math.max(100, ...values.map((value) => value.gross)),
-  );
+  const highest = Math.max(0, ...values.map((value) => value.gross));
+  const lowest = Math.min(0, ...values.map(net));
+  // A month a few pounds below zero should not cost a quarter of the plot.
+  const axis = ticks(-lowest > highest * 0.05 ? lowest : 0, highest);
   const low = axis[0];
   const high = axis[axis.length - 1];
-  const y = (value: number) => TOP + ((high - value) / (high - low)) * (HEIGHT - TOP - BOTTOM);
+  const y = (value: number) => TOP + ((high - Math.max(low, value)) / (high - low)) * (HEIGHT - TOP - BOTTOM);
   const slot = Math.max(0, width - LEFT) / values.length;
   const bar = Math.min(44, slot * 0.68);
 
@@ -87,7 +87,9 @@ export function Months({ meta, slice, filters, onChange }: Props) {
         <span class="hint">Click a month to filter. Drag for a range.</span>
       </p>
       <div ref={ref} class="plot">
-        {width > 0 && (
+        {highest === 0 && lowest === 0 ? (
+          <p class="empty">No sales match these filters.</p>
+        ) : width > 0 && (
           <svg
             width={width}
             height={HEIGHT}
@@ -125,8 +127,9 @@ export function Months({ meta, slice, filters, onChange }: Props) {
               const chosen = month >= filters.from && month <= filters.to;
               const partial = isPartial(meta, month);
               // The returned part is torn off the top of the column by a small gap.
+              // The gap lifts the piece and takes nothing from its height, which stays to scale.
               const gap = value.returns < 0 && netValue > 0 ? 3 : 0;
-              const returnedHeight = Math.max(value.returns < 0 ? 2 : 0, y(netValue) - y(value.gross) - gap);
+              const returnedHeight = value.returns < 0 ? Math.max(1, y(netValue) - y(value.gross)) : 0;
               return (
                 <g
                   key={month}
@@ -161,8 +164,8 @@ export function Months({ meta, slice, filters, onChange }: Props) {
                     height={returnedHeight}
                     class="fill-returns"
                   />
-                  {(month === best || month === last) && (
-                    <text x={x + bar / 2} y={y(Math.max(value.gross, netValue)) - 10} class="value" text-anchor="middle">
+                  {month === best && (
+                    <text x={x + bar / 2} y={y(value.gross) - gap - 8} class="value" text-anchor="middle">
                       {money(netValue)}
                     </text>
                   )}
@@ -170,7 +173,12 @@ export function Months({ meta, slice, filters, onChange }: Props) {
                     {slot < 28 ? monthInitials(meta.months[month].month)[0] : monthInitials(meta.months[month].month)}
                   </text>
                   {(month === 0 || meta.months[month].month.endsWith("-01")) && (
-                    <text x={LEFT + slot * (month + 0.5)} y={HEIGHT - 4} class="tick" text-anchor="middle">
+                    <text
+                      x={LEFT + slot * (month + 0.5)}
+                      y={HEIGHT - 4}
+                      class="tick"
+                      text-anchor={slot >= 34 ? "middle" : month === 0 ? "end" : "start"}
+                    >
                       {meta.months[month].month.slice(0, 4)}
                     </text>
                   )}
@@ -181,8 +189,9 @@ export function Months({ meta, slice, filters, onChange }: Props) {
         )}
       </div>
       <figcaption>
-        <i class="swatch hatched" /> The last month stops on {lastDay} and has only{" "}
-        {meta.months[last].trading_days} trading days. Compare it per trading day, not by total.
+        <i class="swatch hatched" /> {monthLong(meta.months[last].month)} stops on {lastDay}:{" "}
+        {money(net(slice.byMonth[last]))} net from {meta.months[last].trading_days} trading days. Compare
+        it per trading day, not by total.
       </figcaption>
     </figure>
   );

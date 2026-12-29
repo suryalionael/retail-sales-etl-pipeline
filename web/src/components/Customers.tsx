@@ -15,6 +15,8 @@ export function Customers({ slice }: { slice: Slice }) {
   const { ranked, anonymousNet, oneOrder, withOrder } = slice.customers;
   const chosen = topShare(ranked, percentile);
   const total = net(slice.total);
+  // The share is measured for whole customers, so the marker goes where they are.
+  const at = chosen.count / Math.max(1, ranked.length);
 
   const x = (share: number) => LEFT + share * (width - LEFT - RIGHT);
   const y = (share: number) => TOP + (1 - share) * (HEIGHT - TOP - BOTTOM);
@@ -55,8 +57,8 @@ export function Customers({ slice }: { slice: Slice }) {
                 <line x1={x(0)} y1={y(0)} x2={x(1)} y2={y(1)} class="reference" />
                 <text x={x(0.66)} y={y(0.6)} class="tick">Equal spend</text>
                 <path d={path} class="line-sales" />
-                <line x1={x(percentile / 100)} x2={x(percentile / 100)} y1={y(chosen.share)} y2={y(0)} class="cross" />
-                <circle cx={x(percentile / 100)} cy={y(chosen.share)} r="6" class="dot" />
+                <line x1={x(at)} x2={x(at)} y1={y(chosen.share)} y2={y(0)} class="cross" />
+                <circle cx={x(at)} cy={y(chosen.share)} r="6" class="dot" />
               </svg>
             )}
           </div>
