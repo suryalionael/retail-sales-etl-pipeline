@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Online Retail: sales, returns and the pipeline behind them</title>
+    <meta
+      name="description"
+      content="Explore a year of sales from a UK online gift shop by market, category and month, and see which source rows the pipeline loaded or rejected, and why."
+    />
+    <meta name="theme-color" content="#1D2F6F" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Online Retail: sales, returns and the pipeline behind them" />
+    <meta
+      property="og:description"
+      content="A year of sales from a UK online gift shop, with every source row loaded or rejected for a stated reason."
+    />
+    <meta property="og:url" content="%SITE_URL%/" />
+    <meta property="og:image" content="%SITE_URL%/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Monthly net sales columns with returned value shown in pink" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preload" href="/data/orders.json" as="fetch" crossorigin />
+    <link rel="preload" href="/data/meta.json" as="fetch" crossorigin />
+  </head>
+  <body>
+    <div id="app"></div>
+    <noscript>This dashboard needs JavaScript to draw its charts and filters.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
