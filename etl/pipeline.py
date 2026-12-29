@@ -114,6 +114,7 @@ def load(full: bool = False) -> dict:
     with psycopg.connect(database_url()) as conn:
         manifest = load_frames(conn, summary, accepted, rejected, config, full=full)
     path = _write_json("run_manifest.json", manifest)
+    _processed("run_manifest.failed.json").unlink(missing_ok=True)
     logger.info(
         "Committed %s new rows, %s in the warehouse. Manifest: %s",
         f"{manifest['load']['inserted']:,}",

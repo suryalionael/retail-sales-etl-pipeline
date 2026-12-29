@@ -1,37 +1,35 @@
-.PHONY: install install-dev format lint test ci etl reset-state docker-up docker-down airflow-init
+.PHONY: install lint format test etl etl-full export db up down
 
 PYTHON ?= python3
 
 install:
-	$(PYTHON) -m pip install -r requirements.txt
-
-install-dev:
 	$(PYTHON) -m pip install -r requirements-dev.txt
 
-format:
-	$(PYTHON) -m black etl dags tests
-	$(PYTHON) -m ruff check etl dags tests --fix
-
 lint:
-	$(PYTHON) -m ruff check etl dags tests
-	$(PYTHON) -m black --check etl dags tests
+	$(PYTHON) -m ruff check .
+	$(PYTHON) -m ruff format --check .
+
+format:
+	$(PYTHON) -m ruff check --fix .
+	$(PYTHON) -m ruff format .
 
 test:
-	$(PYTHON) -m pytest -q
-
-ci: lint test
+	$(PYTHON) -m pytest
 
 etl:
 	$(PYTHON) -m etl.cli run
 
-reset-state:
-	rm -f data/processed/incremental_state.json
+etl-full:
+	$(PYTHON) -m etl.cli run --full
 
-docker-up:
+export:
+	$(PYTHON) -m etl.cli export
+
+db:
+	docker compose up -d postgres
+
+up:
 	docker compose up --build
 
-docker-down:
-	docker compose down -v
-
-airflow-init:
-	docker compose up airflow-init
+down:
+	docker compose down
