@@ -10,14 +10,11 @@ dataset:
 paths:
   processed_dir: "data/processed"
 
-incremental:
-  # Each run reloads this many days before the newest warehouse row, so lines that share
-  # the last timestamp, or arrive a little late, are still picked up.
-  lookback_days: 2
-
 quality:
   max_reject_rate: 0.03
   max_missing_key_rate: 0.001
+  # A full load removes rows the source no longer has. More than this looks like a cut-off file.
+  max_removed_rate: 0.01
   warn_missing_customer_rate: 0.30
   warn_uncategorised_rate: 0.05
   required_columns:

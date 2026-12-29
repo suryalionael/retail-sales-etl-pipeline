@@ -39,8 +39,8 @@ def config() -> dict:
 
 @pytest.fixture
 def lenient(config: dict) -> dict:
-    """The real config with a reject limit that suits a handful of made-up rows."""
-    config["quality"].update(max_reject_rate=1.0, max_missing_key_rate=1.0)
+    """The real config with limits that suit a handful of made-up rows."""
+    config["quality"].update(max_reject_rate=1.0, max_missing_key_rate=1.0, max_removed_rate=0.5)
     return config
 
 

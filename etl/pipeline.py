@@ -12,11 +12,18 @@ import psycopg
 
 from etl.config import database_url, load_config, project_path
 from etl.extract import download_dataset, sha256
-from etl.load import load_batch, prepare_warehouse, read_watermark
+from etl.load import is_empty, load_batch, prepare_warehouse
 from etl.logging_utils import get_logger
 from etl.quality import check_warehouse
 from etl.transform import REJECT_REASONS, normalise, read_source_excel, split_rows
-from etl.validate import Check, QualityError, check_source, check_split, raise_on_failure
+from etl.validate import (
+    Check,
+    QualityError,
+    check_source,
+    check_split,
+    describe,
+    raise_on_failure,
+)
 
 logger = get_logger(__name__)
 
@@ -116,11 +123,15 @@ def load(full: bool = False) -> dict:
     path = _write_json("run_manifest.json", manifest)
     _processed("run_manifest.failed.json").unlink(missing_ok=True)
     logger.info(
-        "Committed %s new rows, %s in the warehouse. Manifest: %s",
+        "Committed %s new rows, removed %s, %s in the warehouse. Manifest: %s",
         f"{manifest['load']['inserted']:,}",
+        f"{manifest['load']['removed']:,}",
         f"{manifest['warehouse']['fact_rows']:,}",
         path,
     )
+    for check in manifest["checks"]:
+        if not check["passed"]:
+            logger.warning("%s", describe(Check(**check)))
     return manifest
 
 
@@ -134,10 +145,9 @@ def load_frames(
 ) -> dict:
     """Load inside the caller's transaction. Raises QualityError before commit on a failed check."""
     prepare_warehouse(conn)
-    since = None if full else read_watermark(conn, config["incremental"]["lookback_days"])
-    batch = accepted if since is None else accepted[accepted["invoice_ts"] >= since]
-    counts = load_batch(conn, batch, rejected)
-    checks = check_warehouse(conn, batch, config["quality"])
+    full = full or is_empty(conn)
+    counts = load_batch(conn, accepted, rejected, full)
+    checks = check_warehouse(conn, accepted, counts["removed"], full, config["quality"])
     raise_on_failure(checks)
 
     manifest = {
@@ -146,10 +156,8 @@ def load_frames(
         **summary,
         "finished_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "load": {
-            "mode": "full" if since is None else "incremental",
-            "since": None if since is None else since.isoformat(),
-            "before_window": len(accepted) - len(batch),
-            "batch_rows": len(batch),
+            "mode": "full" if full else "incremental",
+            "accepted_rows": len(accepted),
             **counts,
         },
         "warehouse": _table_counts(conn),

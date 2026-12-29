@@ -6,7 +6,6 @@ fails nothing is committed, so the warehouse never holds a half-loaded batch.
 
 from __future__ import annotations
 
-from datetime import timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -52,26 +51,20 @@ def prepare_warehouse(conn: psycopg.Connection, ddl_path: Path = DDL_PATH) -> No
     conn.execute(ddl_path.read_text(encoding="utf-8"))
 
 
-def read_watermark(conn: psycopg.Connection, lookback_days: int) -> pd.Timestamp | None:
-    """Oldest timestamp this run should load, taken from the warehouse itself.
+def is_empty(conn: psycopg.Connection) -> bool:
+    return not conn.execute("SELECT EXISTS (SELECT 1 FROM fact_sales)").fetchone()[0]
 
-    There is no state file to fall out of step with the database: an empty warehouse
-    always gets a full load.
+
+def load_batch(
+    conn: psycopg.Connection, accepted: pd.DataFrame, rejected: pd.DataFrame, full: bool
+) -> dict:
+    """Add every accepted row the warehouse does not have yet, whatever its date.
+
+    A full load also removes what the source no longer has, so the warehouse matches it exactly.
     """
-    newest = conn.execute("SELECT max(invoice_ts) FROM fact_sales").fetchone()[0]
-    return None if newest is None else pd.Timestamp(newest) - timedelta(days=lookback_days)
-
-
-def load_batch(conn: psycopg.Connection, batch: pd.DataFrame, rejected: pd.DataFrame) -> dict:
-    """Upsert a batch and its rejects. Returns how many fact rows were new."""
-    _save_rejects(conn, rejected)
-    columns = ", ".join(f"{name} {kind}" for name, kind in STAGE_COLUMNS.items())
-    conn.execute(f"CREATE TEMP TABLE stage ({columns}) ON COMMIT DROP")
-    if batch.empty:
-        return {"inserted": 0, "already_present": 0}
-    _copy(conn, "stage", batch[list(STAGE_COLUMNS)])
-
-    _upsert_dates(conn, build_dim_date(batch["invoice_ts"]))
+    _stage(conn, accepted, rejected)
+    if not accepted.empty:
+        _upsert_dates(conn, build_dim_date(accepted["invoice_ts"]))
     conn.execute(
         "INSERT INTO dim_market (country) SELECT DISTINCT country FROM stage ORDER BY 1"
         " ON CONFLICT DO NOTHING"
@@ -101,8 +94,46 @@ def load_batch(conn: psycopg.Connection, batch: pd.DataFrame, rejected: pd.DataF
         ON CONFLICT (line_id) DO NOTHING
         """
     ).rowcount
+    removed = _remove_absent(conn) if full else 0
+    conn.execute("INSERT INTO rejected_rows SELECT * FROM reject_stage ON CONFLICT DO NOTHING")
     _refresh_products(conn)
-    return {"inserted": inserted, "already_present": len(batch) - inserted}
+    return {
+        "inserted": inserted,
+        "already_present": len(accepted) - inserted,
+        "removed": removed,
+    }
+
+
+def _stage(conn: psycopg.Connection, accepted: pd.DataFrame, rejected: pd.DataFrame) -> None:
+    columns = ", ".join(f"{name} {kind}" for name, kind in STAGE_COLUMNS.items())
+    conn.execute(f"CREATE TEMP TABLE stage ({columns}, PRIMARY KEY (line_id)) ON COMMIT DROP")
+    conn.execute("CREATE TEMP TABLE reject_stage (LIKE rejected_rows INCLUDING ALL) ON COMMIT DROP")
+    _copy(conn, "stage", accepted[list(STAGE_COLUMNS)])
+    _copy(conn, "reject_stage", rejected[REJECT_COLUMNS])
+    conn.execute("ANALYZE stage")
+
+
+def _remove_absent(conn: psycopg.Connection) -> int:
+    """Delete what the staged source does not have. Returns how many fact rows went.
+
+    The removed_rate check runs before the commit, so a cut-off source file is rolled back.
+    """
+    removed = conn.execute(
+        "DELETE FROM fact_sales f"
+        " WHERE NOT EXISTS (SELECT 1 FROM stage s WHERE s.line_id = f.line_id)"
+    ).rowcount
+    for table, key in (("dim_product", "product_key"), ("dim_market", "market_key")):
+        conn.execute(
+            f"DELETE FROM {table} d"
+            f" WHERE NOT EXISTS (SELECT 1 FROM fact_sales f WHERE f.{key} = d.{key})"
+        )
+    # The calendar also holds days without sales, so only its ends can be trimmed.
+    conn.execute(
+        "DELETE FROM dim_date WHERE full_date < (SELECT min(invoice_ts)::date FROM fact_sales)"
+        " OR full_date > (SELECT max(invoice_ts)::date FROM fact_sales)"
+    )
+    conn.execute("DELETE FROM rejected_rows")  # the caller writes this source's rejects back
+    return removed
 
 
 def _refresh_products(conn: psycopg.Connection) -> None:
@@ -144,12 +175,6 @@ def _upsert_dates(conn: psycopg.Connection, dates: pd.DataFrame) -> None:
             " ON CONFLICT DO NOTHING",
             dates.astype(object).values.tolist(),
         )
-
-
-def _save_rejects(conn: psycopg.Connection, rejected: pd.DataFrame) -> None:
-    conn.execute("CREATE TEMP TABLE reject_stage (LIKE rejected_rows INCLUDING ALL) ON COMMIT DROP")
-    _copy(conn, "reject_stage", rejected[REJECT_COLUMNS])
-    conn.execute("INSERT INTO rejected_rows SELECT * FROM reject_stage ON CONFLICT DO NOTHING")
 
 
 def _copy(conn: psycopg.Connection, table: str, df: pd.DataFrame) -> None:

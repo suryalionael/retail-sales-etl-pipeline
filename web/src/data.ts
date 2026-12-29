@@ -21,7 +21,7 @@ export interface Manifest {
     amount: number;
     by_reason: { reason: string; description: string; rows: number; amount: number }[];
   };
-  load: { mode: string; batch_rows: number; inserted: number; already_present: number };
+  load: { mode: string; accepted_rows: number; inserted: number; already_present: number; removed: number };
   warehouse: { fact_rows: number; products: number; markets: number; days: number; rejected_rows: number };
   checks: Check[];
 }

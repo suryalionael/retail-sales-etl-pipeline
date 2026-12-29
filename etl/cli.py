@@ -17,7 +17,9 @@ def main(argv: list[str] | None = None) -> None:
     ):
         command = commands.add_parser(name, help=text)
         command.add_argument(
-            "--full", action="store_true", help="reload all history, not just recent rows"
+            "--full",
+            action="store_true",
+            help="also remove rows the source no longer has, so the warehouse matches it exactly",
         )
     commands.add_parser("export", help="write the dashboard data files from the warehouse")
     args = parser.parse_args(argv)

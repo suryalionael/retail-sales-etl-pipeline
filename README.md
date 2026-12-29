@@ -56,12 +56,16 @@ flowchart LR
 
 - **Limits stop a bad file.** The run fails if more than 3% of rows are rejected, or more than 0.1%
   miss a key field.
-- **Checks run before the commit.** The load is one transaction. Row counts and pounds must match
-  the batch, or nothing is saved.
+- **Checks run before the commit.** The load is one transaction. Every accepted row must be in the
+  warehouse and the pounds must match, or nothing is saved.
 - **Reruns are safe.** Each line has a key made from its content, so loading it twice adds nothing.
-- **Incremental loads look back two days** from the newest row in the warehouse. A test loads the
-  real file in two parts and gets the same result as one load.
-- **Each run leaves a record.** The 14 checks, counts and source file hash go to a manifest and the
+- **`make etl` adds every accepted row the warehouse is missing**, whatever its date. A test loads
+  the real file in two parts and gets the same result as one load. It never deletes. If the source
+  has changed or dropped rows, the old ones stay and the run logs a warning.
+- **`make etl-full` makes the warehouse match the source file.** It also removes rows the source no
+  longer has. If that is more than 1% of loaded rows, the file may be cut off, so the run fails and
+  nothing changes. The limit is `max_removed_rate` in `config/pipeline.yml`.
+- **Each run leaves a record.** The 16 checks, counts and source file hash go to a manifest and the
   `etl_run` table. The dashboard shows them.
 - **Airflow is optional.** The DAG runs the same extract, transform and load commands as the CLI.
 
@@ -83,7 +87,7 @@ make etl       # download, transform and load
 make export    # write the dashboard's data
 ```
 
-`make etl` loads new rows only. `make etl-full` reloads everything.
+`make etl` adds missing rows. `make etl-full` also removes rows the source no longer has.
 
 ```bash
 cd web

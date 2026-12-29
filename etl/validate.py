@@ -21,12 +21,26 @@ class Check:
         return asdict(self)
 
 
+# What to do about a failed check, where the numbers alone do not say.
+HINTS = {
+    "accepted_rows_loaded": "reload with --full",
+    "rows_not_in_source": "changed or withdrawn rows are still loaded; reload with --full",
+    "removed_rate": "the source file may be cut off; if the removals are right, raise"
+    " max_removed_rate in config/pipeline.yml",
+}
+
+
+def describe(check: Check) -> str:
+    text = f"{check.name} ({check.observed}, limit {check.limit})"
+    return f"{text}: {HINTS[check.name]}" if check.name in HINTS else text
+
+
 class QualityError(ValueError):
     """A blocking check failed. Carries every check so the manifest can record them."""
 
     def __init__(self, checks: list[Check]):
         self.checks = checks
-        failed = [f"{c.name} ({c.observed}, limit {c.limit})" for c in checks if _blocks(c)]
+        failed = [describe(check) for check in checks if _blocks(check)]
         super().__init__("quality checks failed: " + "; ".join(failed))
 
 

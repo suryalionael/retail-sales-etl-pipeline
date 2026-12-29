@@ -9,19 +9,31 @@ from etl.catalogue import UNCATEGORISED
 from etl.validate import Check
 
 
-def check_warehouse(conn: psycopg.Connection, batch: pd.DataFrame, limits: dict) -> list[Check]:
+def check_warehouse(
+    conn: psycopg.Connection, accepted: pd.DataFrame, removed: int, full: bool, limits: dict
+) -> list[Check]:
+    """Compare the warehouse with every accepted row of the source, not only the new ones."""
+
     def scalar(sql: str, params: tuple = ()):
         return conn.execute(sql, params).fetchone()[0] or 0
 
     fact_rows = scalar("SELECT count(*) FROM fact_sales")
-    missing = scalar(
-        "SELECT count(*) FROM stage s"
-        " WHERE NOT EXISTS (SELECT 1 FROM fact_sales f WHERE f.line_id = s.line_id)"
-    )
+    loaded_rows = scalar("SELECT count(*) FROM fact_sales JOIN stage USING (line_id)")
     loaded_amount = scalar(
         "SELECT sum(f.sales_amount) FROM fact_sales f JOIN stage s USING (line_id)"
     )
-    gap = abs(round(float(batch["amount"].sum()) - float(loaded_amount), 2))
+    missing = len(accepted) - loaded_rows
+    gap = abs(round(float(accepted["amount"].sum()) - float(loaded_amount), 2))
+    extra = (
+        fact_rows
+        - loaded_rows
+        + scalar(
+            "SELECT count(*) FROM rejected_rows r WHERE NOT EXISTS (SELECT 1 FROM reject_stage s"
+            " WHERE (s.line_id, s.occurrence) = (r.line_id, r.occurrence))"
+        )
+    )
+    before = fact_rows + removed
+    removed_rate = removed / before if before else 0.0
     unnamed = scalar("SELECT count(*) FROM dim_product WHERE category = ''")
     uncategorised = float(
         scalar(
@@ -35,19 +47,36 @@ def check_warehouse(conn: psycopg.Connection, batch: pd.DataFrame, limits: dict)
         Check("warehouse", "fact_not_empty", "Rows in fact_sales", fact_rows, "> 0", fact_rows > 0),
         Check(
             "warehouse",
-            "batch_rows_loaded",
-            "Batch rows that did not reach fact_sales",
+            "accepted_rows_loaded",
+            "Accepted source rows that are not in fact_sales",
             missing,
             "= 0",
             missing == 0,
         ),
         Check(
             "warehouse",
-            "batch_money_loaded",
-            "Difference (£) between the batch and the same rows summed in the warehouse",
+            "accepted_money_loaded",
+            "Difference (£) between the accepted rows and the same rows in the warehouse",
             gap,
             "= 0",
             gap == 0,
+        ),
+        Check(
+            "warehouse",
+            "rows_not_in_source",
+            "Warehouse rows, loaded or rejected, that the source file does not have",
+            extra,
+            "= 0",
+            extra == 0,
+            blocking=full,
+        ),
+        Check(
+            "warehouse",
+            "removed_rate",
+            "Share of loaded rows this run removed because the source no longer has them",
+            round(removed_rate, 5),
+            f"<= {limits['max_removed_rate']:g}",
+            removed_rate <= limits["max_removed_rate"],
         ),
         Check(
             "warehouse",

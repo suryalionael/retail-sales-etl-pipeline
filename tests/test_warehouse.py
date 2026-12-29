@@ -7,6 +7,7 @@ import psycopg
 import pytest
 
 from conftest import raw
+from etl import pipeline
 from etl.pipeline import load_frames, transform_frame
 from etl.transform import read_source_excel
 from etl.validate import QualityError
@@ -104,10 +105,73 @@ def test_failed_check_leaves_the_warehouse_unchanged(
     result = transform_frame(raw(*FIRST, *SECOND), lenient["quality"])
     accepted, rejected = result.pop("accepted_df"), result.pop("rejected_df")
     accepted["amount"] += 1  # the batch no longer agrees with what is loaded
-    with pytest.raises(QualityError, match="batch_money_loaded"):
+    with pytest.raises(QualityError, match="accepted_money_loaded"):
         load_frames(conn, result, accepted, rejected, lenient)
     conn.rollback()
     assert contents(conn) == before
+
+
+def test_incremental_load_adds_old_rows_the_warehouse_is_missing(new_schema, lenient: dict) -> None:
+    """Regression: rows older than a two-day lookback were skipped and every check passed."""
+    conn, full = new_schema(), new_schema()
+    run(conn, raw(*FIRST[1:], *SECOND), lenient)
+    manifest = run(conn, raw(*FIRST, *SECOND), lenient)
+    run(full, raw(*FIRST, *SECOND), lenient)
+
+    assert manifest["load"]["mode"] == "incremental"
+    assert manifest["load"]["inserted"] == 1
+    assert contents(conn) == contents(full)
+
+
+def test_full_load_matches_a_corrected_source(new_schema, lenient: dict) -> None:
+    """Regression: --full kept rows, and rejects, that the source no longer had."""
+    conn, fresh = new_schema(), new_schema()
+    dropped = ("536373", "21108", "FLANNEL", 1, "2011-01-11 09:00", 1.0, 5, "Spain")
+    gift = ("536374", "21108", "FLANNEL", 1, "2011-01-11 09:05", 0.0, 5, UK)
+    run(conn, raw(*FIRST, *SECOND, dropped, gift), lenient)
+    repriced = (*FIRST[2][:5], 11.75, *FIRST[2][6:])
+    corrected = raw(*FIRST[:2], repriced, FIRST[3], *SECOND)
+    manifest = run(conn, corrected, lenient, full=True)
+    run(fresh, corrected, lenient)
+
+    assert manifest["load"]["removed"] == 2
+    assert contents(conn) == contents(fresh)
+    for table in ("dim_product", "dim_market"):
+        count = f"SELECT count(*) FROM {table}"
+        assert conn.execute(count).fetchone() == fresh.execute(count).fetchone()
+
+
+def test_incremental_load_warns_about_rows_the_source_dropped(new_schema, lenient: dict) -> None:
+    conn = new_schema()
+    run(conn, raw(*FIRST), lenient)
+    manifest = run(conn, raw(*FIRST[1:], *SECOND), lenient)
+    check = next(c for c in manifest["checks"] if c["name"] == "rows_not_in_source")
+    assert (check["observed"], check["passed"], check["blocking"]) == (1, False, False)
+
+
+@pytest.mark.parametrize("rows_left", [0, 1])
+def test_full_load_refuses_a_cut_off_source(new_schema, lenient: dict, rows_left: int) -> None:
+    conn = new_schema()
+    run(conn, raw(*FIRST, *SECOND), lenient)
+    before = contents(conn)
+    result = transform_frame(raw(*FIRST), lenient["quality"])
+    accepted, rejected = result.pop("accepted_df"), result.pop("rejected_df")
+    with pytest.raises(QualityError, match="removed_rate"):
+        load_frames(conn, result, accepted.head(rows_left), rejected, lenient, full=True)
+    conn.rollback()
+    assert contents(conn) == before
+
+
+def test_a_skipped_row_stops_the_load(
+    new_schema, lenient: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    conn = new_schema()
+    load_batch = pipeline.load_batch
+    monkeypatch.setattr(
+        pipeline, "load_batch", lambda conn, rows, *rest: load_batch(conn, rows.iloc[1:], *rest)
+    )
+    with pytest.raises(QualityError, match="accepted_rows_loaded .*--full"):
+        run(conn, raw(*FIRST), lenient)
 
 
 def test_real_file_loaded_in_two_parts_equals_one_load(new_schema, config, source_file) -> None:
