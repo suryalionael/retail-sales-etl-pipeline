@@ -1,0 +1,349 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-29T20:46:27+00:00",
+  "title": "Design System: Online Retail dashboard",
+  "extensions": {
+    "colorMeta": {
+      "carbon": {
+        "role": "primary",
+        "displayName": "Carbon Blue",
+        "canonical": "#1d2f6f",
+        "tonalRamp": [
+          "#141c38",
+          "#1b2d69",
+          "#28419a",
+          "#3454c6",
+          "#617bd6",
+          "#8ea0e1",
+          "#bec9ee",
+          "#eceff8"
+        ]
+      },
+      "sales": {
+        "role": "primary",
+        "displayName": "Sales Blue",
+        "canonical": "#2f55b5",
+        "tonalRamp": [
+          "#141e38",
+          "#1b3169",
+          "#28489a",
+          "#345dc6",
+          "#6182d6",
+          "#8ea5e2",
+          "#beccee",
+          "#ecf0f8"
+        ]
+      },
+      "returned": {
+        "role": "secondary",
+        "displayName": "Returned Pink",
+        "canonical": "#d23c77",
+        "tonalRamp": [
+          "#391322",
+          "#6c1939",
+          "#9d2454",
+          "#cb2f6c",
+          "#da5d8e",
+          "#e48bae",
+          "#f0bdd1",
+          "#f9ecf1"
+        ]
+      },
+      "pink-ink": {
+        "role": "secondary",
+        "displayName": "Pink Ink",
+        "canonical": "#7a1b42",
+        "tonalRamp": [
+          "#3a1323",
+          "#6d183b",
+          "#9f2356",
+          "#cd2d6f",
+          "#db5c90",
+          "#e58aaf",
+          "#f0bcd2",
+          "#f9ecf1"
+        ]
+      },
+      "pink-sheet": {
+        "role": "secondary",
+        "displayName": "Pink Copy",
+        "canonical": "#fde4ec",
+        "tonalRamp": [
+          "#410c1d",
+          "#7b092e",
+          "#b40d43",
+          "#e91156",
+          "#f1467d",
+          "#f57aa1",
+          "#f9b3ca",
+          "#fbe9ef"
+        ]
+      },
+      "canary": {
+        "role": "tertiary",
+        "displayName": "Canary",
+        "canonical": "#fbe88f",
+        "tonalRamp": [
+          "#43390a",
+          "#806a05",
+          "#bb9b07",
+          "#f1c809",
+          "#f8d83f",
+          "#fae375",
+          "#fcefb0",
+          "#fcf8e9"
+        ]
+      },
+      "canary-edge": {
+        "role": "tertiary",
+        "displayName": "Canary Edge",
+        "canonical": "#d9bd3f",
+        "tonalRamp": [
+          "#3b3312",
+          "#6f5f16",
+          "#a28a20",
+          "#d1b229",
+          "#dec659",
+          "#e7d688",
+          "#f2e8bb",
+          "#f9f7eb"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#18214a",
+        "tonalRamp": [
+          "#171c36",
+          "#202d64",
+          "#2f4192",
+          "#3d54bd",
+          "#697bce",
+          "#93a0dc",
+          "#c1c9eb",
+          "#edeff7"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Second Ink",
+        "canonical": "#4d577d",
+        "tonalRamp": [
+          "#1f222e",
+          "#333952",
+          "#4a5378",
+          "#5f6c9b",
+          "#848eb3",
+          "#a7aec9",
+          "#cdd1e0",
+          "#f0f1f5"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#262626",
+          "#424242",
+          "#616161",
+          "#7d7d7d",
+          "#9c9c9c",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ]
+      },
+      "desk": {
+        "role": "neutral",
+        "displayName": "Desk",
+        "canonical": "#e9edf7",
+        "tonalRamp": [
+          "#182035",
+          "#233561",
+          "#344e8e",
+          "#4364b7",
+          "#6d88ca",
+          "#96a9d9",
+          "#c3cee9",
+          "#edf0f7"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "canonical": "#d3daeb",
+        "tonalRamp": [
+          "#1b2132",
+          "#29385b",
+          "#3d5285",
+          "#4e69ac",
+          "#768cc1",
+          "#9dacd2",
+          "#c7d0e5",
+          "#eef1f6"
+        ]
+      },
+      "good": {
+        "role": "neutral",
+        "displayName": "Pass Green",
+        "canonical": "#17683f",
+        "tonalRamp": [
+          "#133a26",
+          "#186d42",
+          "#239f60",
+          "#2dcd7c",
+          "#5cdb9b",
+          "#8ae5b7",
+          "#bcf0d6",
+          "#ecf9f2"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The net sales figure only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "The pipeline section."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Sheet titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Text, up to 65ch."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Filter labels."
+      }
+    },
+    "shadows": [
+      {
+        "name": "tooltip",
+        "value": "0 6px 18px rgb(24 33 74 / 0.28)",
+        "purpose": "The floating tooltip only."
+      }
+    ],
+    "motion": [
+      {
+        "name": "fade",
+        "value": "opacity 160ms ease-out",
+        "purpose": "Columns outside the selection."
+      },
+      {
+        "name": "bar",
+        "value": "width 220ms cubic-bezier(0.2, 0.8, 0.2, 1)",
+        "purpose": "Ranked bars when filters change."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "row",
+        "value": "700px"
+      },
+      {
+        "name": "pair",
+        "value": "1000px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Clear filters",
+      "kind": "button",
+      "description": "Clears every filter.",
+      "html": "<button class=\"ds-button\">Clear filters</button>",
+      "css": ".ds-button{font:400 15px/1.5 'Archivo Variable',system-ui,sans-serif;height:40px;padding:0 16px;border:0;border-radius:4px;background:#1d2f6f;color:#fff;font-weight:600;cursor:pointer}.ds-button:hover{background:#2a4397}.ds-button:active{background:#14214f}.ds-button:focus-visible{outline:3px solid #1d2f6f;outline-offset:2px;}",
+      "refersTo": "button-primary"
+    },
+    {
+      "name": "Filter select",
+      "kind": "input",
+      "description": "Market, category and month filters on the canary bar.",
+      "html": "<label class=\"ds-filter\"><span>Market</span><select><option>All markets</option></select></label>",
+      "css": ".ds-filter{font:400 15px/1.5 'Archivo Variable',system-ui,sans-serif;display:grid;gap:3px;padding:12px;background:#fbe88f;color:#18214a}.ds-filter span{font-size:13px;font-weight:600;font-stretch:88%}.ds-filter select{font:inherit;color:inherit;height:40px;padding:0 10px;background:#fff;border:1px solid #4d577d;border-radius:4px}.ds-filter select:hover{border-color:#1d2f6f}.ds-filter select:focus-visible{outline:3px solid #1d2f6f;outline-offset:2px;}",
+      "refersTo": "select"
+    },
+    {
+      "name": "Measure toggle",
+      "kind": "custom",
+      "description": "Switches the month chart between totals and per trading day.",
+      "html": "<div class=\"ds-toggle\"><button aria-pressed=\"true\">Month total</button><button aria-pressed=\"false\">Per trading day</button></div>",
+      "css": ".ds-toggle{display:flex}.ds-toggle button{font:400 15px/1.5 'Archivo Variable',system-ui,sans-serif;font-size:14px;padding:7px 14px;border:1px solid #4d577d;background:#fff;color:#18214a;cursor:pointer}.ds-toggle button:first-child{border-radius:4px 0 0 4px}.ds-toggle button:last-child{border-radius:0 4px 4px 0;border-left:0}.ds-toggle button:hover{background:#e9edf7}.ds-toggle button[aria-pressed=true]{background:#1d2f6f;border-color:#1d2f6f;color:#fff;font-weight:600}.ds-toggle button:focus-visible{outline:3px solid #1d2f6f;outline-offset:2px;}"
+    },
+    {
+      "name": "Ranked bar row",
+      "kind": "custom",
+      "description": "Selects a market or category. The pink piece is what was returned.",
+      "html": "<button class=\"ds-bar\"><span>United Kingdom</span><span class=\"ds-track\"><i></i><i></i></span></button>",
+      "css": ".ds-bar{font:400 15px/1.5 'Archivo Variable',system-ui,sans-serif;display:grid;grid-template-columns:140px 200px;gap:10px;align-items:center;min-height:32px;padding:0 8px;background:none;border:0;border-radius:4px;color:#18214a;text-align:left;cursor:pointer}.ds-bar:hover{background:#eef2fb}.ds-bar:active{background:#fbe88f}.ds-bar:focus-visible{outline:3px solid #1d2f6f;outline-offset:2px;}.ds-track{display:flex;gap:2px;height:14px}.ds-track i{width:90%;background:#2f55b5}.ds-track i:last-child{width:5%;background:#d23c77;border-radius:0 3px 3px 0}"
+    },
+    {
+      "name": "Pink copy",
+      "kind": "card",
+      "description": "Holds rejected rows and their reasons.",
+      "html": "<section class=\"ds-pink\"><h3>Rejected rows</h3><p>Each one is stored with a reason.</p></section>",
+      "css": ".ds-pink{font:400 15px/1.5 'Archivo Variable',system-ui,sans-serif;background:#fde4ec;color:#18214a;border-radius:4px;padding:20px}.ds-pink h3{margin:0;font-size:20px;font-weight:680;line-height:1.25}.ds-pink p{margin:4px 0 0}",
+      "refersTo": "sheet-pink"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Goods-Received Set",
+    "overview": "A carbonless goods-received set, used as a dashboard. Each sheet has one job: white carries the data, canary carries the filters, and pink carries whatever came back or was refused. Carbon blue is the printing: sales, structure and the header.\n\nThe page is flat and dense, with plain sentences beside the charts. It leads with one large figure and refuses the row of KPI cards.",
+    "keyCharacteristics": [
+      "One colour per job, on every chart and sheet.",
+      "Returned and rejected amounts drawn to scale, set apart from their blue parent.",
+      "One typeface, narrowed for labels.",
+      "Flat sheets on a pale blue desk."
+    ],
+    "rules": [
+      {
+        "name": "The One Job Per Sheet Rule",
+        "body": "Canary means filters or an active filter. Pink means returned or rejected. Neither is decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tear-Off Rule",
+        "body": "Whatever leaves a total is drawn to scale as a pink piece with a gap. The gap never takes from its size.",
+        "section": "colors"
+      },
+      {
+        "name": "The Partial Month Rule",
+        "body": "A month with incomplete data is hatched and its last day is stated.",
+        "section": "colors"
+      },
+      {
+        "name": "The Lined-Up Figures Rule",
+        "body": "Figures in tables and axes use tabular numerals and align right.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Sheet Rule",
+        "body": "Sheets have no shadow. Only the tooltip floats.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep gross, returned and net visible together.",
+      "Do write the finding as a sentence beside the chart.",
+      "Do keep the 3px carbon focus outline (`#1d2f6f`), and canary on the blue header.",
+      "Do keep a text or table equivalent for each value shown only by colour."
+    ],
+    "donts": [
+      "Don't use pink or canary as a general accent.",
+      "Don't add shadows, gradients or a second typeface.",
+      "Don't rank return rates for products under £1,000 gross.",
+      "Don't replace the headline ledger with a row of stat cards."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "edc5db4a7a97e921bdf76ca97837b44b3ab914a1d89d1d5d93d06dd9af327f85"
+  }
+}
