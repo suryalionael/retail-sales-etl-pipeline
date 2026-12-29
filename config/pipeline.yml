@@ -1,22 +1,22 @@
 dataset:
   name: "UCI Online Retail"
-  url: "${DATASET_URL}"
-  archive_path: "${DATASET_FILE}"
-  extract_dir: "${RAW_EXTRACT_DIR}"
-  source_file_pattern: "*.xlsx"
-  source_license: "CC BY 4.0"
   source_page: "https://archive.ics.uci.edu/dataset/352/online+retail"
+  license: "CC BY 4.0"
+  url: "https://archive.ics.uci.edu/static/public/352/online+retail.zip"
+  archive_path: "data/raw/online_retail.zip"
+  extract_dir: "data/raw/online_retail"
+  source_file_pattern: "*.xlsx"
 
 paths:
-  processed_dir: "${PROCESSED_DIR}"
-  incremental_state_file: "${INCREMENTAL_STATE_FILE}"
-
-warehouse:
-  schema: "public"
-  batch_size: 5000
+  processed_dir: "data/processed"
 
 quality:
-  min_sale_amount: 0
+  max_reject_rate: 0.03
+  max_missing_key_rate: 0.001
+  # A full load removes rows the source no longer has. More than this looks like a cut-off file.
+  max_removed_rate: 0.01
+  warn_missing_customer_rate: 0.30
+  warn_uncategorised_rate: 0.05
   required_columns:
     - InvoiceNo
     - StockCode

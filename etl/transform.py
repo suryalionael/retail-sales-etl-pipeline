@@ -1,145 +1,133 @@
+"""Clean the source file and sort every row into accepted or rejected.
+
+No row is dropped silently. A row either goes on to the warehouse or lands in the
+rejects table with one reason, and the two sets always add up to the input.
+"""
+
 from __future__ import annotations
 
-import json
+import hashlib
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
-PRODUCT_CATEGORY_RULES = {
-    "POSTAGE": ("postage",),
-    "BAGS": ("bag",),
-    "HOMEWARE": ("holder", "box", "sign", "clock", "frame", "rack"),
-    "DECOR": ("heart", "decoration", "garland", "candle", "light"),
-    "KITCHEN": ("kitchen", "cake", "mug", "teapot", "plate", "bowl"),
-    "STATIONERY": ("card", "paper", "pencil", "notebook", "wrap"),
-    "APPAREL": ("jumbo", "shirt", "scarf", "hat"),
+SOURCE_COLUMNS = {
+    "InvoiceNo": "invoice_no",
+    "StockCode": "stock_code",
+    "Description": "description",
+    "Quantity": "quantity",
+    "InvoiceDate": "invoice_ts",
+    "UnitPrice": "unit_price",
+    "CustomerID": "customer_id",
+    "Country": "country",
+}
+KEY_FIELDS = ["invoice_no", "stock_code", "quantity", "invoice_ts", "unit_price", "country"]
+
+# In order of precedence: a row that fails several rules is counted once, under the first.
+REJECT_REASONS = {
+    "missing_key_field": "Invoice, stock code, quantity, date, price or country is missing or unreadable",
+    "accounting_entry": "Invoice number starts with A: a bad-debt entry, not a sale",
+    "missing_description": "No product description (every such row in this source is priced at zero)",
+    "stock_write_off": "Negative quantity on a normal invoice: stock written off, damaged or lost",
+    "zero_price": "Price is zero or below: samples, gifts and corrections",
+    "sign_mismatch": "Cancellation with a positive quantity",
+    "exact_duplicate": "Every field matches an earlier row on the same invoice",
 }
 
 
 def read_source_excel(source_path: Path | str) -> pd.DataFrame:
-    return pd.read_excel(source_path, engine="openpyxl")
+    return pd.read_excel(source_path, engine="openpyxl", dtype={"InvoiceNo": str, "StockCode": str})
 
 
-def clean_sales(raw_df: pd.DataFrame) -> pd.DataFrame:
-    df = raw_df.copy()
-    df.columns = [str(column).strip() for column in df.columns]
-    df = df.dropna(subset=["InvoiceNo", "StockCode", "Description", "InvoiceDate", "UnitPrice"])
-    df = df[df["Quantity"] > 0]
-    df = df[df["UnitPrice"] > 0]
-    df = df[~df["InvoiceNo"].astype(str).str.startswith("C", na=False)]
-    df["InvoiceDate"] = pd.to_datetime(df["InvoiceDate"], errors="coerce")
-    df = df.dropna(subset=["InvoiceDate"])
-    df["CustomerID"] = df["CustomerID"].astype("Int64").astype(str).replace("<NA>", None)
-    df["InvoiceNo"] = df["InvoiceNo"].astype(str)
-    df["StockCode"] = df["StockCode"].astype(str)
-    df["Description"] = df["Description"].astype(str).str.strip()
-    df["Country"] = df["Country"].astype(str).str.strip()
-    df = df.sort_values(["InvoiceDate", "InvoiceNo", "StockCode"]).reset_index(drop=True)
-    df["line_no"] = df.groupby("InvoiceNo").cumcount() + 1
-    df["sales_amount"] = df["Quantity"] * df["UnitPrice"]
+def normalise(raw_df: pd.DataFrame) -> pd.DataFrame:
+    """Rename, trim and type the source columns. Row count does not change."""
+    df = raw_df.rename(columns=lambda name: str(name).strip())
+    df = df[list(SOURCE_COLUMNS)].rename(columns=SOURCE_COLUMNS).reset_index(drop=True)
+    df.insert(0, "source_row", np.arange(2, len(df) + 2))  # spreadsheet row, after the header
+
+    for column in ("invoice_no", "stock_code", "description", "country"):
+        values = df[column].astype("string").str.strip()
+        df[column] = values.mask(values == "")
+    # 110 codes appear in both cases (15056BL and 15056bl) with the same description.
+    df["stock_code"] = df["stock_code"].str.upper()
+    df["invoice_no"] = df["invoice_no"].str.upper()
+    df["invoice_ts"] = pd.to_datetime(df["invoice_ts"], errors="coerce").astype("datetime64[us]")
+    quantity = pd.to_numeric(df["quantity"], errors="coerce")
+    df["quantity"] = quantity.where(quantity % 1 == 0).astype("Int64")
+    df["unit_price"] = pd.to_numeric(df["unit_price"], errors="coerce").astype("float64").round(4)
+    customer = pd.to_numeric(df["customer_id"], errors="coerce").round().astype("Int64")
+    df["customer_id"] = customer.astype("string")
+
+    df["amount"] = (df["quantity"].astype("Float64") * df["unit_price"]).round(4)
+    df["line_id"] = _line_ids(df)
+    # Copies of the same line, numbered in file order. 1 is the original.
+    df["occurrence"] = df.groupby("line_id").cumcount() + 1
     return df
 
 
-def apply_incremental_filter(df: pd.DataFrame, state_file: Path | str) -> pd.DataFrame:
-    path = Path(state_file)
-    if not path.exists():
-        return df
-    state = json.loads(path.read_text(encoding="utf-8"))
-    last_invoice_ts = state.get("last_invoice_ts")
-    if not last_invoice_ts:
-        return df
-    return df[df["InvoiceDate"] > pd.Timestamp(last_invoice_ts)].copy()
+def _line_ids(df: pd.DataFrame) -> list[str]:
+    """Hash the content of each line.
 
-
-def update_incremental_state(df: pd.DataFrame, state_file: Path | str) -> None:
-    if df.empty:
-        return
-    path = Path(state_file)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    ts_column = "InvoiceDate" if "InvoiceDate" in df.columns else "invoice_ts"
-    state = {"last_invoice_ts": df[ts_column].max().isoformat()}
-    path.write_text(json.dumps(state, indent=2), encoding="utf-8")
-
-
-def categorize_product(description: str, stock_code: str) -> str:
-    text = f"{stock_code} {description}".lower()
-    for category, keywords in PRODUCT_CATEGORY_RULES.items():
-        if any(keyword in text for keyword in keywords):
-            return category
-    return "OTHER"
-
-
-def build_dimensions_and_fact(clean_df: pd.DataFrame) -> dict[str, pd.DataFrame]:
-    df = clean_df.copy()
-    df["date_key"] = df["InvoiceDate"].dt.strftime("%Y%m%d").astype(int)
-    df["full_date"] = df["InvoiceDate"].dt.date
-    df["category"] = [
-        categorize_product(description, stock_code)
-        for description, stock_code in zip(df["Description"], df["StockCode"], strict=False)
+    The source has no line number, and one built from sort order would change whenever a
+    file arrives in pieces. A content hash is the same in every batch, so reloads update
+    the row they created instead of adding or overwriting another.
+    """
+    parts = [
+        df["invoice_no"],
+        df["stock_code"],
+        df["description"],
+        df["quantity"].astype("string"),
+        df["invoice_ts"].dt.strftime("%Y-%m-%dT%H:%M:%S"),
+        df["unit_price"].map("{:.4f}".format),
+        df["customer_id"],
+        df["country"],
+    ]
+    columns = [part.astype("string").fillna("").tolist() for part in parts]
+    return [
+        hashlib.md5("\x1f".join(row).encode(), usedforsecurity=False).hexdigest()
+        for row in zip(*columns, strict=True)
     ]
 
-    dim_date = (
-        df[["date_key", "full_date"]]
-        .drop_duplicates()
-        .assign(
-            full_date=lambda item: pd.to_datetime(item["full_date"]),
-            year=lambda item: item["full_date"].dt.year,
-            quarter=lambda item: item["full_date"].dt.quarter,
-            month=lambda item: item["full_date"].dt.month,
-            month_name=lambda item: item["full_date"].dt.month_name(),
-            day=lambda item: item["full_date"].dt.day,
-            day_of_week=lambda item: item["full_date"].dt.dayofweek + 1,
-            day_name=lambda item: item["full_date"].dt.day_name(),
-            week_of_year=lambda item: item["full_date"].dt.isocalendar().week.astype(int),
-        )
-        .sort_values("date_key")
-    )
 
-    dim_store = (
-        df[["Country"]]
-        .drop_duplicates()
-        .rename(columns={"Country": "country"})
-        .assign(store_name=lambda item: "Online - " + item["country"], channel="Online")
-        .sort_values("country")
-        .reset_index(drop=True)
+def split_rows(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Return (accepted, rejected). Rejected rows carry a reject_reason."""
+    cancelled = df["invoice_no"].str.startswith("C").fillna(False).astype(bool)
+    quantity = df["quantity"].fillna(0).astype("int64")
+    rules = {
+        "missing_key_field": df[KEY_FIELDS].isna().any(axis=1),
+        "accounting_entry": df["invoice_no"].str.startswith("A").fillna(False).astype(bool),
+        "missing_description": df["description"].isna(),
+        "stock_write_off": ~cancelled & (quantity <= 0),
+        "zero_price": df["unit_price"] <= 0,
+        "sign_mismatch": cancelled & (quantity >= 0),
+        "exact_duplicate": df["occurrence"] > 1,
+    }
+    reason = np.select(
+        [rules[name].to_numpy(dtype=bool) for name in REJECT_REASONS],
+        list(REJECT_REASONS),
+        default="",
     )
+    accepted = df[reason == ""].copy()
+    accepted["line_type"] = np.where(cancelled[reason == ""], "cancellation", "sale")
+    rejected = df[reason != ""].assign(reject_reason=reason[reason != ""])
+    return accepted.reset_index(drop=True), rejected.reset_index(drop=True)
 
-    dim_product = (
-        df[["StockCode", "Description", "category"]]
-        .drop_duplicates("StockCode")
-        .rename(columns={"StockCode": "stock_code", "Description": "product_name"})
-        .sort_values("stock_code")
-        .reset_index(drop=True)
-    )
 
-    fact_sales = df[
-        [
-            "InvoiceNo",
-            "line_no",
-            "InvoiceDate",
-            "date_key",
-            "Country",
-            "StockCode",
-            "CustomerID",
-            "Quantity",
-            "UnitPrice",
-            "sales_amount",
-        ]
-    ].rename(
-        columns={
-            "InvoiceNo": "invoice_no",
-            "InvoiceDate": "invoice_ts",
-            "Country": "country",
-            "StockCode": "stock_code",
-            "CustomerID": "customer_id",
-            "Quantity": "quantity",
-            "UnitPrice": "unit_price",
+def build_dim_date(timestamps: pd.Series) -> pd.DataFrame:
+    """One row per calendar day between the first and last timestamp, trading or not."""
+    days = pd.date_range(timestamps.min().normalize(), timestamps.max().normalize(), freq="D")
+    return pd.DataFrame(
+        {
+            "date_key": days.strftime("%Y%m%d").astype(int),
+            "full_date": days.date,
+            "year": days.year,
+            "quarter": days.quarter,
+            "month": days.month,
+            "month_name": days.month_name(),
+            "day": days.day,
+            "day_of_week": days.day_of_week + 1,
+            "day_name": days.day_name(),
+            "iso_week": days.isocalendar().week.to_numpy(dtype=int),
         }
     )
-
-    return {
-        "dim_date": dim_date,
-        "dim_store": dim_store,
-        "dim_product": dim_product,
-        "fact_sales_stage": fact_sales,
-    }

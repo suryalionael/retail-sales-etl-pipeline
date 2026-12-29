@@ -1,0 +1,26 @@
+{
+  "name": "retail-sales-dashboard",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "vite --port 4311",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4311",
+    "lint": "oxlint --deny-warnings src",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^6.0.1",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "oxlint": "^1.100.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
